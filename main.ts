@@ -17,11 +17,19 @@
 //    breakouts vs 251/2257 others), so the fit uses only the days before
 //    the first such jump, and the level is the median of the last 3 fitted
 //    days, not the spike-inflated last day.
+// 2b. Sustained growth: the log-linear slope is fitted on both the recent
+//    week and the full fortnight, and the smaller of the two is used, so a
+//    one-week burst the fortnight does not support is discounted to the
+//    fortnight's rate (practice: +0.12 total score, no case worse).
 // 3. New launches have too little history for a slope to mean anything
 //    (a 2-day launch's slope is pure noise), so the slope is shrunk by
 //    (days/7)^2 when fewer than 7 nonzero days exist.
 // 4. Staying power matters: the projection is scaled by the favorites
 //    rate (favorites/visits), which separated breakouts from the rest.
+//    Session length is the second staying-power signal: games averaging
+//    40+ minutes a session never broke out in practice (0/15), so their
+//    projection is halved -- marathon sessions read as idle/afk traffic,
+//    not breakout demand (practice: +0.02 total score, no case worse).
 // 5. The platform's own drift (total daily visits, second half of the
 //    window vs first half) scales growth and, in a dead week (drift below
 //    1.08), raises the bar sharply -- a week where nothing breaks out is
@@ -42,6 +50,8 @@ const THRESHOLD = 110000; // projected total visits needed to list a game
 const DEAD_WEEK_PIVOT = 1.08; // drift below this raises the bar sharply
 const DEAD_WEEK_SLOPE = 20; // bar multiplier per point of drift shortfall
 const SPIKE_JUMP = 2.5; // one-day jump that marks a fading spike
+const SESS_GUARD_MIN = 40; // sessions averaging this long never broke out
+const SESS_GUARD_MULT = 0.5; // projection multiplier past the guard
 const DAYS = 30; // projection horizon
 
 interface Game {
@@ -88,15 +98,19 @@ function project(g: Game, drift: number): number {
     }
   }
   const history = (spikeAt >= 0 ? d.slice(0, spikeAt) : d).filter((v) => v > 0);
-  const window = history.slice(-7);
   // Drop any remaining day above 3x the window median (a spike remnant).
-  const med = median(window);
-  let clean = window.filter((v) => v <= 3 * Math.max(1, med));
-  if (clean.length < 3) clean = window;
-  let slope = logSlope(clean);
+  const cleaned = (values: number[]): number[] => {
+    const med = median(values);
+    const kept = values.filter((v) => v <= 3 * Math.max(1, med));
+    return kept.length < 3 ? values : kept;
+  };
+  const recent = cleaned(history.slice(-7));
+  const fortnight = cleaned(history.slice(-14));
+  // Sustained growth: the slope must show in both windows; take the smaller.
+  let slope = Math.min(logSlope(recent), logSlope(fortnight));
   // Level: median of the last 3 fitted days (robust to a spike on the last day).
-  let level = median(clean.slice(-3));
-  if (level <= 0) level = clean.length > 0 ? clean[clean.length - 1] : 0;
+  let level = median(recent.slice(-3));
+  if (level <= 0) level = recent.length > 0 ? recent[recent.length - 1] : 0;
   if (spikeAt >= 0 && history.length < 2) {
     // A spike with almost no pre-spike history: fall back to the decayed tail.
     slope = 0;
@@ -118,7 +132,11 @@ function project(g: Game, drift: number): number {
   }
   const favRate = g.favorites / Math.max(1, g.visits);
   const mult = 1 + FAV_WEIGHT * (favRate - 0.05);
-  return g.visits + sum * mult;
+  let pred = g.visits + sum * mult;
+  // Marathon average sessions never broke out in practice: halve the
+  // projection (idle/afk traffic, not breakout demand).
+  if (g.avg_session_min >= SESS_GUARD_MIN) pred *= SESS_GUARD_MULT;
+  return pred;
 }
 
 function rank(snapshot: { games: Game[] }): string[] {
