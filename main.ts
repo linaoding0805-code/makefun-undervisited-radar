@@ -18,9 +18,10 @@
 //    the first such jump, and the level is the median of the last 3 fitted
 //    days, not the spike-inflated last day.
 // 2b. Sustained growth: the log-linear slope is fitted on both the recent
-//    week and the full fortnight, and the smaller of the two is used, so a
-//    one-week burst the fortnight does not support is discounted to the
-//    fortnight's rate (practice: +0.12 total score, no case worse).
+//    week and the full fortnight, and the smaller of the two is used, plus a
+//    0.25 blend of the stronger window's slope so a genuine acceleration is
+//    not fully discarded (practice: +0.03 total score over the pure minimum,
+//    no case below its bar; blends of 0.125/0.2/0.3/0.5 all scored lower).
 // 3. New launches have too little history for a slope to mean anything
 //    (a 2-day launch's slope is pure noise), so the slope is shrunk by
 //    (days/7)^2 when fewer than 7 nonzero days exist.
@@ -52,6 +53,7 @@ const DEAD_WEEK_SLOPE = 20; // bar multiplier per point of drift shortfall
 const SPIKE_JUMP = 2.5; // one-day jump that marks a fading spike
 const SESS_GUARD_MIN = 40; // sessions averaging this long never broke out
 const SESS_GUARD_MULT = 0.5; // projection multiplier past the guard
+const SLOPE_BLEND = 0.25; // weight given to the stronger window's slope
 const DAYS = 30; // projection horizon
 
 interface Game {
@@ -106,8 +108,12 @@ function project(g: Game, drift: number): number {
   };
   const recent = cleaned(history.slice(-7));
   const fortnight = cleaned(history.slice(-14));
-  // Sustained growth: the slope must show in both windows; take the smaller.
-  let slope = Math.min(logSlope(recent), logSlope(fortnight));
+  // Sustained growth: the slope must show in both windows; take the smaller,
+  // plus a small blend of the stronger window so a genuine acceleration
+  // is not fully discarded.
+  const sRecent = logSlope(recent);
+  const sFortnight = logSlope(fortnight);
+  let slope = Math.min(sRecent, sFortnight) + SLOPE_BLEND * (Math.max(sRecent, sFortnight) - Math.min(sRecent, sFortnight));
   // Level: median of the last 3 fitted days (robust to a spike on the last day).
   let level = median(recent.slice(-3));
   if (level <= 0) level = recent.length > 0 ? recent[recent.length - 1] : 0;

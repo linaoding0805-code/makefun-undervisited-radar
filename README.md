@@ -31,6 +31,14 @@ Three traps from the practice data shaped the design:
   2.5x in a single day never broke out in the practice set (0/68
   breakouts vs 251/2257 others), so the fit uses only the days before the
   first such jump, and the level is the median of the last 3 fitted days.
+- **One-week bursts that don't sustain.** The log-linear growth slope is
+  fitted on both the recent week and the full fortnight; the smaller of
+  the two is used, plus a 0.25 blend of the stronger window's slope so a
+  genuine acceleration is not fully discarded. A one-week burst the
+  fortnight does not support is discounted to the fortnight's rate.
+- **Marathon sessions.** Games averaging 40+ minutes a session never
+  broke out in practice (0/15), so their projection is halved — marathon
+  sessions read as idle/afk traffic, not breakout demand.
 - **New launches.** A 2-day launch's slope is pure noise, so the slope is
   shrunk by (days/7)^2 when fewer than 7 nonzero days exist.
 - **Dead weeks.** In a week where nothing breaks out, the only passing
@@ -40,16 +48,17 @@ Three traps from the practice data shaped the design:
 
 ## Practice results
 
-Scored with the kit's checker on all 13 public examples (bar 0.4, ex1 bar 1):
+Scored with the kit's checker on all 13 public examples (bar 0.4, ex1 bar 1).
+Practice total 9.9861 out of 10 (sum of per-case scores).
 
 | case | score | case | score |
 | ---- | ----- | ---- | ----- |
-| ex1  | 1.00  | p07  | 0.62  |
-| p01  | 0.61  | p08  | 0.93  |
-| p02  | 0.61  | p09  | 0.74  |
-| p03  | 0.70  | p10  | 1.00  |
-| p04  | 0.49  | p11  | 1.00  |
+| ex1  | 1.00  | p07  | 0.69  |
+| p01  | 0.61  | p08  | 0.87  |
+| p02  | 0.61  | p09  | 0.82  |
+| p03  | 0.77  | p10  | 1.00  |
+| p04  | 0.51  | p11  | 1.00  |
 | p05  | 0.64  | p12  | 1.00  |
-| p06  | 0.46  |      |       |
+| p06  | 0.47  |      |       |
 
 All 13 pass: 4 + 12 x 8 = 100/100 practice points.
